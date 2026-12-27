@@ -1,12 +1,16 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { activeSales, countByProduct, remainingOf, soldByProduct, totals } from '../core/stats';
+import { activeSales, countByProduct, stockMap, totals } from '../core/stats';
 import { parseBackup } from '../core/backup';
 import { overlaps } from '../core/layout';
 import { closeDb } from './db';
 import { createStore, type Store } from './store';
 
 const mem = new Map<string, string>();
+// 書き込み途中のまま終えると、次のテストのデータベースに混ざる
+afterEach(async () => {
+  for (const s of opened.splice(0)) await s.flush();
+});
 beforeEach(() => {
   closeDb();
   globalThis.indexedDB = new IDBFactory();
@@ -19,8 +23,10 @@ beforeEach(() => {
 });
 
 const input = (name: string, price: number) => ({ name, price, category: '', color: '#c82d19', position: 999 });
+const opened: Store[] = [];
 const start = async () => {
   const s = createStore();
+  opened.push(s);
   await s.init();
   expect(s.get().status).toBe('ready');
   return s;
@@ -171,7 +177,7 @@ it('在庫は販売で減り、取り消し・リセットで戻り、編集と�
   s.addProduct(input('管理なし', 100));
   const id = idOf(s, 'A');
   const left = (name = 'A') =>
-    remainingOf(s.get().products.find((p) => p.name === name)!, soldByProduct(s.get().sales));
+    stockMap(s.get().products, s.get().sales)[idOf(s, name)];
   expect(left('管理なし')).toBeNull();
   s.sell(id);
   s.sell(id);
@@ -193,4 +199,48 @@ it('在庫は販売で減り、取り消し・リセットで戻り、編集と�
   expect(left()).toBe(3);
   s.updateProduct(id, { ...input('A', 700), stock: null });
   expect(left()).toBeNull();
+});
+
+it('セット販売で構成する単品の在庫が減り、取り消し・構成変更・再起動の後も正しい', async () => {
+  let s = await start();
+  s.addProduct({ ...input('A', 500), stock: 20 });
+  s.addProduct({ ...input('B', 300), stock: 12 });
+  const [a, b] = [idOf(s, 'A'), idOf(s, 'B')];
+  s.addProduct({ ...input('セット', 1200), components: [{ productId: a, qty: 2 }, { productId: b, qty: 1 }] });
+  const set = idOf(s, 'セット');
+  const stock = () => {
+    const m = stockMap(s.get().products, s.get().sales);
+    return [m[a], m[b], m[set]];
+  };
+  expect(stock()).toEqual([20, 12, 10]);
+  s.sell(set);
+  expect(stock()).toEqual([18, 11, 9]);
+  expect(sum(s)).toEqual({ amount: 1200, qty: 1, kinds: 1 });
+  expect(countByProduct(s.get().sales)).toEqual({ [set]: 1 });
+  s.sell(a);
+  expect(stock()).toEqual([17, 11, 8]);
+  s.undo();
+  s.undo();
+  expect(stock()).toEqual([20, 12, 10]);
+
+  // 構成を変えても、過去に売ったセットの分は当時の構成のまま
+  s.sell(set);
+  s.updateProduct(set, { ...input('セット', 1200), components: [{ productId: b, qty: 3 }] });
+  expect(stock()).toEqual([18, 11, 3]);
+  s = await restart(s);
+  expect(stock()).toEqual([18, 11, 3]);
+
+  // 単品の在庫を実数で直すと、販売可能数も追従する
+  s.updateProduct(b, { ...input('B', 300), stock: 7 });
+  expect(stock()).toEqual([18, 7, 2]);
+
+  // セットで使っている単品は消せない。セットを消せば消せる
+  s.deleteProduct(b);
+  expect(s.get().products).toHaveLength(3);
+  s.deleteProduct(set);
+  s.deleteProduct(b);
+  expect(s.get().products.map((p) => p.name)).toEqual(['A']);
+  expect(stock()[0]).toBe(18);
+  s.resetSales();
+  expect(stock()[0]).toBe(20);
 });

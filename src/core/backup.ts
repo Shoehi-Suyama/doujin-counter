@@ -1,8 +1,9 @@
-import type { AppData, Product, Rect, Sale, SaleEvent } from './types';
+import type { AppData, Component, Product, Rect, Sale, SaleEvent } from './types';
 import { findFree, inBounds, overlaps } from './layout';
 
 const APP = 'doujin-counter';
-const VERSION = 1;
+/** 2: セット販売を追加。1 も読み込める */
+const VERSION = 2;
 
 interface Count {
   eventId: string;
@@ -59,6 +60,15 @@ function rect(v: unknown): Rect | null {
   return inBounds(r) ? r : broken('ボタンの配置');
 }
 
+function components(v: unknown): Component[] {
+  const list = arr(v, 'セットの構成').map((x) => {
+    const o = obj(x, 'セットの構成');
+    return { productId: id(o.productId, 'セットの構成'), qty: int(o.qty, 'セットの構成') || broken('セットの構成') };
+  });
+  unique(list.map((c) => c.productId), 'セットの構成');
+  return list;
+}
+
 export function parseBackup(text: string): { data: AppData; exportedAt: number } {
   let raw: unknown;
   try {
@@ -69,7 +79,7 @@ export function parseBackup(text: string): { data: AppData; exportedAt: number }
   if (typeof raw !== 'object' || raw === null || (raw as Obj).app !== APP)
     fail('このアプリのバックアップファイルではありません。');
   const root = raw as Obj;
-  if (root.version !== VERSION) fail('対応していない形式のバックアップです。');
+  if (root.version !== 1 && root.version !== VERSION) fail('対応していない形式のバックアップです。');
   const exportedAt = int(root.exportedAt, '作成日時');
   const d = obj(root.data, 'データ本体');
 
@@ -88,6 +98,7 @@ export function parseBackup(text: string): { data: AppData; exportedAt: number }
       visible: o.visible as boolean,
       // 在庫機能の追加前に作られたバックアップには項目がない
       stockTotal: o.stockTotal == null ? null : int(o.stockTotal, '在庫数'),
+      components: o.components == null ? [] : components(o.components),
       layout: rect(o.layout),
     };
   });
@@ -115,11 +126,14 @@ export function parseBackup(text: string): { data: AppData; exportedAt: number }
       qty: int(o.qty, '販売履歴の数量'),
       at: int(o.at, '販売時刻'),
       canceledAt: o.canceledAt === null ? null : int(o.canceledAt, '取消時刻'),
+      ...(o.components == null ? {} : { components: components(o.components) }),
     };
   });
   const currentEventId = id(d.currentEventId, '現在のイベント');
   if (!eventIds.has(currentEventId)) broken('現在のイベント');
   unique(products.map((p) => p.id), '商品の重複');
+  const singles = new Set(products.filter((p) => !p.components.length).map((p) => p.id));
+  if (products.some((p) => p.components.some((c) => !singles.has(c.productId)))) broken('セットの構成');
   unique(events.map((e) => e.id), 'イベントの重複');
   unique(sales.map((s) => s.id), '販売履歴の重複');
   unique(sales.map((s) => s.seq), '販売履歴の順序');

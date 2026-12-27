@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
-import { activeSales, countByProduct, LOW_STOCK, remainingOf, soldByProduct, totals } from '../core/stats';
+import { activeSales, countByProduct, LOW_STOCK, stockMap, totals } from '../core/stats';
 import { bottomOf, COLS, type Layouts } from '../core/layout';
 import { textOn } from '../core/colors';
 import { eventLabel, yen } from '../core/format';
@@ -105,8 +105,8 @@ export function EditScreen({ onEnd }: { onEnd: () => void }) {
   const products = s.products.filter((p) => p.visible && p.layout);
   const layouts: Layouts = Object.fromEntries(products.map((p) => [p.id, p.layout!]));
   const counts = countByProduct(activeSales(s.sales, s.currentEventId));
-  const sold = soldByProduct(s.sales);
-  return <LayoutEditor products={products} layouts={layouts} counts={counts} sold={sold} onEnd={onEnd} />;
+  const stock = stockMap(s.products, s.sales);
+  return <LayoutEditor products={products} layouts={layouts} counts={counts} stock={stock} onEnd={onEnd} />;
 }
 
 export function Counter({ onAddProduct }: { onAddProduct: () => void }) {
@@ -115,7 +115,7 @@ export function Counter({ onAddProduct }: { onAddProduct: () => void }) {
   const cell = useCell(scroller);
   const active = useMemo(() => activeSales(s.sales, s.currentEventId), [s.sales, s.currentEventId]);
   const counts = useMemo(() => countByProduct(active), [active]);
-  const sold = useMemo(() => soldByProduct(s.sales), [s.sales]);
+  const stock = useMemo(() => stockMap(s.products, s.sales), [s.products, s.sales]);
   const total = useMemo(() => totals(active), [active]);
   const products = useMemo(() => s.products.filter((p) => p.visible && p.layout), [s.products]);
   const last = active[active.length - 1];
@@ -144,7 +144,7 @@ export function Counter({ onAddProduct }: { onAddProduct: () => void }) {
           <div className="canvas" style={{ height: bottomOf(products.map((p) => p.layout!)) * cell }}>
             {cell > 0 &&
               products.map((p) => (
-                <SellButton key={p.id} product={p} rect={p.layout!} cell={cell} count={counts[p.id] ?? 0} remaining={remainingOf(p, sold)} scroller={scroller} />
+                <SellButton key={p.id} product={p} rect={p.layout!} cell={cell} count={counts[p.id] ?? 0} remaining={stock[p.id]} scroller={scroller} />
               ))}
           </div>
         )}

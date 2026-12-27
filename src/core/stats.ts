@@ -1,4 +1,4 @@
-import type { Product, Sale } from './types';
+import type { Component, Product, Sale } from './types';
 
 export interface Totals {
   amount: number;
@@ -36,12 +36,40 @@ export function countByProduct(active: Sale[]): Record<string, number> {
 
 export const LOW_STOCK = 10;
 
-/** 全イベントを通した商品ごとの有効な販売数 */
-export const soldByProduct = (sales: Sale[]) => countByProduct(sales.filter((s) => s.canceledAt === null));
+export type StockMap = Record<string, number | null>;
 
-/** 残り在庫。在庫管理なしなら null。登録数より多く売れた場合も 0 とする */
-export const remainingOf = (p: Product, sold: Record<string, number>): number | null =>
-  p.stockTotal === null ? null : Math.max(0, p.stockTotal - (sold[p.id] ?? 0));
+/** 全イベントを通して在庫から出ていった数。セットの販売は、構成する単品の数として数える */
+export function usedByProduct(sales: Sale[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of sales) {
+    if (s.canceledAt !== null) continue;
+    for (const c of s.components ?? [{ productId: s.productId, qty: 1 }])
+      out[c.productId] = (out[c.productId] ?? 0) + c.qty * s.qty;
+  }
+  return out;
+}
+
+/** 在庫から作れるセット数。在庫を管理していない単品は制限にしない。すべて管理なしなら null */
+export function sellableSets(components: Component[], stock: StockMap): number | null {
+  const limits = components.flatMap((c) => {
+    const n = stock[c.productId];
+    return n == null ? [] : [Math.floor(n / c.qty)];
+  });
+  return limits.length ? Math.min(...limits) : null;
+}
+
+/** 商品ごとの残り（セットは販売可能数）。在庫管理なしは null。登録数より多く売れた場合も 0 とする */
+export function stockMap(products: Product[], sales: Sale[]): StockMap {
+  const used = usedByProduct(sales);
+  const out: StockMap = {};
+  for (const p of products)
+    if (!p.components.length) out[p.id] = p.stockTotal === null ? null : Math.max(0, p.stockTotal - (used[p.id] ?? 0));
+  for (const p of products) if (p.components.length) out[p.id] = sellableSets(p.components, out);
+  return out;
+}
+
+export const setsUsing = (products: Product[], id: string) =>
+  products.filter((p) => p.components.some((c) => c.productId === id));
 
 /**
  * 商品別集計。途中で価格を変えた商品は価格ごとに行を分けるので、常に 価格×数量＝売上 になる。

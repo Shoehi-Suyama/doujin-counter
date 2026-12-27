@@ -1,7 +1,7 @@
-import type { AppData, Product, Sale, SaleEvent } from '../core/types';
+import type { AppData, Component, Product, Sale, SaleEvent } from '../core/types';
 import { createBackup } from '../core/backup';
 import { isoDate } from '../core/format';
-import { soldByProduct } from '../core/stats';
+import { setsUsing, usedByProduct } from '../core/stats';
 import { findFree, initialLayouts, overlaps, type Layouts } from '../core/layout';
 import { readAll, writeOps, type Op } from './db';
 import { Persister, type SaveStatus } from './persister';
@@ -15,6 +15,8 @@ export type ProductInput = Pick<Product, 'name' | 'price' | 'category' | 'color'
   position: number;
   /** 現在の残り在庫。null は在庫管理なし、省略すると変更しない */
   stock?: number | null;
+  /** セットの構成。空なら単品、省略すると変更しない */
+  components?: Component[];
 };
 
 const uid = () =>
@@ -83,8 +85,8 @@ export function createStore() {
       try {
         await persister.recover();
         const d = await readAll();
-        // 在庫機能の追加前に保存された商品を補う
-        d.products = d.products.map((p) => ({ ...p, stockTotal: p.stockTotal ?? null }));
+        // 在庫・セット機能の追加前に保存された商品を補う
+        d.products = d.products.map((p) => ({ ...p, stockTotal: p.stockTotal ?? null, components: p.components ?? [] }));
         d.products.sort((a, b) => a.order - b.order);
         d.sales.sort((a, b) => a.seq - b.seq);
         d.events.sort((a, b) => a.createdAt - b.createdAt);
@@ -119,6 +121,7 @@ export function createStore() {
         qty: 1,
         at: Date.now(),
         canceledAt: null,
+        ...(p.components.length ? { components: p.components } : {}),
       };
       commit({ sales: [...state.sales, sale] }, [{ t: 'put', s: 'sales', v: sale }]);
     },
@@ -137,13 +140,14 @@ export function createStore() {
     },
 
     // ---- 商品 ----
-    addProduct({ position, stock = null, ...input }: ProductInput) {
+    addProduct({ position, stock = null, components = [], ...input }: ProductInput) {
       const p: Product = {
         ...input,
         id: uid(),
         order: -1,
         visible: true,
-        stockTotal: stock,
+        stockTotal: components.length ? null : stock,
+        components,
         layout: findFree(layoutsOf(state.products)),
       };
       const next = [...state.products];
@@ -154,12 +158,19 @@ export function createStore() {
       const old = state.products.find((p) => p.id === id);
       if (!old) return;
       const next = state.products.filter((p) => p.id !== id);
+      const isSet = (input.components ?? old.components).length > 0;
       const stockTotal =
-        stock === undefined ? old.stockTotal : stock === null ? null : stock + (soldByProduct(state.sales)[id] ?? 0);
+        isSet || stock === null
+          ? null
+          : stock === undefined
+            ? old.stockTotal
+            : stock + (usedByProduct(state.sales)[id] ?? 0);
       next.splice(position, 0, { ...old, ...input, stockTotal });
       setProducts(next);
     },
     deleteProduct(id: string) {
+      // セットの構成が欠けると販売可能数が狂うため、使われている単品は消さない
+      if (setsUsing(state.products, id).length) return;
       setProducts(
         state.products.filter((p) => p.id !== id),
         [{ t: 'del', s: 'products', k: id }],

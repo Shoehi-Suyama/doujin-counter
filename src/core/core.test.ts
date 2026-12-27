@@ -3,7 +3,7 @@ import { BackupError, createBackup, parseBackup } from './backup';
 import { summaryCsv, historyCsv } from './csv';
 import { parsePrice } from './format';
 import { COLORS, textOn } from './colors';
-import { activeSales, rowsByProduct, totals } from './stats';
+import { activeSales, rowsByProduct, sellableSets, totals } from './stats';
 import type { AppData, Product, Sale } from './types';
 
 const valid = (l: Layouts) => {
@@ -48,7 +48,7 @@ describe('配置', () => {
 });
 
 const product = (id: string, price: number, order: number): Product => ({
-  id, name: id, price, category: '', color: '#c82d19', order, visible: true, stockTotal: order === 0 ? 30 : null, layout: { x: 0, y: order * 4, w: 6, h: 4 },
+  id, name: id, price, category: '', color: '#c82d19', order, visible: true, stockTotal: order === 0 ? 30 : null, components: [], layout: { x: 0, y: order * 4, w: 6, h: 4 },
 });
 const sale = (seq: number, productId: string, price: number, canceledAt: number | null = null): Sale => ({
   id: `s${seq}`, seq, eventId: 'e', productId, name: productId, price, qty: 1, at: 1000 * seq, canceledAt,
@@ -99,6 +99,13 @@ describe('集計とCSV', () => {
   });
 });
 
+it('販売可能セット数は、必要個数で割った最小の数になる', () => {
+  const c = [{ productId: 'a', qty: 2 }, { productId: 'b', qty: 1 }, { productId: 'n', qty: 1 }];
+  expect(sellableSets(c, { a: 7, b: 5, n: null })).toBe(3);
+  expect(sellableSets(c, { a: 1, b: 5, n: null })).toBe(0);
+  expect(sellableSets(c, { a: null, b: null, n: null })).toBeNull();
+});
+
 describe('バックアップ', () => {
   it('書き出して読み込むと同じ内容になる', () => {
     expect(parseBackup(createBackup(data(), 123))).toEqual({ data: data(), exportedAt: 123 });
@@ -127,8 +134,21 @@ describe('バックアップ', () => {
   });
   it('在庫機能の追加前のバックアップも読み込める', () => {
     const o = JSON.parse(createBackup(data(), 1));
-    for (const p of o.data.products) delete p.stockTotal;
+    for (const p of o.data.products) { delete p.stockTotal; delete p.components; }
+    o.version = 1;
     expect(parseBackup(JSON.stringify(o)).data.products.every((p) => p.stockTotal === null)).toBe(true);
+  });
+  it('セットの構成も復元し、存在しない単品やセット同士の入れ子は拒否する', () => {
+    const d = data();
+    const c = [{ productId: d.products[0].id, qty: 2 }, { productId: 'B', qty: 1 }];
+    d.products.push({ ...product('セット', 1500, 3), components: c });
+    d.sales.push({ ...sale(6, 'セット', 1500), components: c });
+    expect(parseBackup(createBackup(d, 1)).data).toEqual(d);
+    for (const productId of ['ない', 'セット']) {
+      const e = data();
+      e.products.push({ ...product('セット', 1500, 3), components: [{ productId, qty: 1 }] });
+      expect(() => parseBackup(createBackup(e, 1))).toThrow(BackupError);
+    }
   });
   it('重なった配置は読み込み時に直す', () => {
     const d = data();

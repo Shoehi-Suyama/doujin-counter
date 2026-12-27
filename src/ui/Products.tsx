@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { COLORS, nextColor, textOn } from '../core/colors';
 import { parsePrice, yen } from '../core/format';
-import { LOW_STOCK, remainingOf, soldByProduct } from '../core/stats';
-import type { Product } from '../core/types';
+import { LOW_STOCK, sellableSets, setsUsing, stockMap } from '../core/stats';
+import type { Component, Product } from '../core/types';
 import { store, useStore, useUi } from './app';
 
 export function Products({ adding, onAddingDone, onEditLayout }: {
@@ -12,7 +12,8 @@ export function Products({ adding, onAddingDone, onEditLayout }: {
 }) {
   const s = useStore();
   const [form, setForm] = useState<Product | 'new' | null>(adding ? 'new' : null);
-  const sold = soldByProduct(s.sales);
+  const stock = stockMap(s.products, s.sales);
+  const nameOf = (id: string) => s.products.find((p) => p.id === id)?.name ?? '';
   const close = () => {
     setForm(null);
     onAddingDone();
@@ -39,7 +40,10 @@ export function Products({ adding, onAddingDone, onEditLayout }: {
                   <span className="product-text">
                     <b>{p.name}</b>
                     <small>{yen(p.price)}{p.category && `・${p.category}`}</small>
-                    <StockText remaining={remainingOf(p, sold)} />
+                    {p.components.length > 0 && (
+                      <small>セット：{p.components.map((c) => `${nameOf(c.productId)}×${c.qty}`).join('、')}</small>
+                    )}
+                    <StockText remaining={stock[p.id]} isSet={p.components.length > 0} />
                   </span>
                   <span className="edit-word">編集</span>
                 </button>
@@ -62,10 +66,47 @@ export function Products({ adding, onAddingDone, onEditLayout }: {
   );
 }
 
-function StockText({ remaining }: { remaining: number | null }) {
+function StockText({ remaining, isSet }: { remaining: number | null; isSet: boolean }) {
   if (remaining === null) return null;
-  if (remaining > LOW_STOCK) return <small>在庫 残り{remaining}</small>;
-  return <small className="stock-low">{remaining === 0 ? '在庫がありません' : `在庫 残り${remaining}（残りわずか）`}</small>;
+  const text = isSet ? `販売可能 残り${remaining}セット` : `在庫 残り${remaining}`;
+  if (remaining > LOW_STOCK) return <small>{text}</small>;
+  const empty = isSet ? '在庫が足りず、セットを作れません' : '在庫がありません';
+  return <small className="stock-low">{remaining === 0 ? empty : `${text}（残りわずか）`}</small>;
+}
+
+const MAX_PER_SET = 99;
+
+/** セットに入れる単品と個数を選ぶ */
+function SetPicker({ singles, components, onChange }: {
+  singles: Product[];
+  components: Component[];
+  onChange: (c: Component[]) => void;
+}) {
+  const qtyOf = (id: string) => components.find((c) => c.productId === id)?.qty ?? 0;
+  const change = (id: string, qty: number) =>
+    // 並びは商品一覧の順にそろえる
+    onChange(
+      singles.flatMap((p) => {
+        const n = p.id === id ? qty : qtyOf(p.id);
+        return n > 0 ? [{ productId: p.id, qty: n }] : [];
+      }),
+    );
+  return (
+    <ul className="set-picker">
+      {singles.map((p) => {
+        const n = qtyOf(p.id);
+        return (
+          <li key={p.id} className={n ? 'in-set' : ''}>
+            <span className="swatch" style={{ background: p.color }} />
+            <span className="set-name">{p.name}</span>
+            <button type="button" className="btn small" disabled={n === 0} aria-label={`${p.name}を減らす`} onClick={() => change(p.id, n - 1)}>−</button>
+            <b>{n}</b>
+            <button type="button" className="btn small" disabled={n >= MAX_PER_SET} aria-label={`${p.name}を増やす`} onClick={() => change(p.id, n + 1)}>＋</button>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 function ProductForm({ product, onClose }: { product: Product | null; onClose: () => void }) {
@@ -77,20 +118,30 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
   const [category, setCategory] = useState(product?.category ?? '');
   const [color, setColor] = useState(product?.color ?? nextColor(s.products.map((p) => p.color)));
   const [position, setPosition] = useState(product ? s.products.findIndex((p) => p.id === product.id) : last);
-  const [stock0] = useState(() => String((product && remainingOf(product, soldByProduct(s.sales))) ?? ''));
+  const remaining = stockMap(s.products, s.sales);
+  const [isSet, setIsSet] = useState(!!product?.components.length);
+  const [components, setComponents] = useState(product?.components ?? []);
+  const singles = s.products.filter((p) => !p.components.length && p.id !== product?.id);
+  const usedIn = product ? setsUsing(s.products, product.id) : [];
+  const sellable = sellableSets(components, remaining);
+  const [stock0] = useState(() => product && !product.components.length ? String(remaining[product.id] ?? '') : '');
   const [stock, setStock] = useState(stock0);
   const [tried, setTried] = useState(false);
   const value = parsePrice(price);
   const nameError = tried && !name.trim() ? '商品名を入力してください' : '';
   const priceError = tried && value === null ? '0〜9,999,999の整数で入力してください' : '';
   const stockValue = stock.trim() ? parsePrice(stock) : null;
-  const stockBad = stock.trim() !== '' && stockValue === null;
+  const stockBad = !isSet && stock.trim() !== '' && stockValue === null;
   const categories = [...new Set(['同人誌', 'グッズ', ...s.products.map((p) => p.category).filter(Boolean)])];
 
   const save = () => {
     setTried(true);
-    if (!name.trim() || value === null || stockBad) return;
-    const input = { name: name.trim(), price: value, category: category.trim(), color, position, stock: stock === stock0 ? undefined : stockValue };
+    if (!name.trim() || value === null || stockBad || (isSet && !components.length)) return;
+    const input = {
+      name: name.trim(), price: value, category: category.trim(), color, position,
+      stock: stock === stock0 ? undefined : stockValue,
+      components: isSet ? components : [],
+    };
     if (product) store.updateProduct(product.id, input);
     else store.addProduct(input);
     notify(product ? '商品を更新しました' : `「${input.name}」を追加しました`);
@@ -119,6 +170,14 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
           <button type="submit" className="btn primary">保存</button>
         </header>
         <div className="sheet-body">
+          <div className="field">
+            <span>種類</span>
+            <div className="chips">
+              <button type="button" className="chip" aria-pressed={!isSet} onClick={() => setIsSet(false)}>単品</button>
+              <button type="button" className="chip" aria-pressed={isSet} disabled={usedIn.length > 0} onClick={() => setIsSet(true)}>セット</button>
+            </div>
+            {usedIn.length > 0 && <small>「{usedIn.map((p) => p.name).join('」「')}」に入っている商品です。</small>}
+          </div>
           <label className="field">
             <span>商品名（必須）</span>
             <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="例：新刊「冬の本」" />
@@ -133,6 +192,23 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
             {priceError && <em className="error">{priceError}</em>}
             {product && <small>価格を変えても、これまでの売上は変わりません。</small>}
           </label>
+          {isSet ? (
+            <div className="field">
+              <span>セットの中身（必須）</span>
+              {singles.length ? (
+                <SetPicker singles={singles} components={components} onChange={setComponents} />
+              ) : (
+                <p className="note">先に、セットに入れる商品を単品で登録してください。</p>
+              )}
+              {tried && !components.length && <em className="error">セットに入れる商品を1つ以上選んでください</em>}
+              {components.length > 0 && (
+                <p className="set-stock">
+                  {sellable === null ? '中身の商品に在庫数を入力すると、販売可能数を計算します。' : <>今の在庫で <b>あと{sellable}セット</b> 販売できます</>}
+                </p>
+              )}
+              <small>セットを販売すると、中身の商品の在庫が減ります。残り{LOW_STOCK}セット以下になると販売ボタンに表示します。</small>
+            </div>
+          ) : (
           <label className="field">
             <span>{product ? '現在の在庫数' : '在庫数'}（任意）</span>
             <div className="with-unit">
@@ -142,6 +218,7 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
             {tried && stockBad && <em className="error">0〜9,999,999の整数で入力するか、空欄にしてください</em>}
             <small>販売すると減り、取り消すと戻ります。残り{LOW_STOCK}個以下になると販売ボタンに表示します。</small>
           </label>
+          )}
           <div className="field">
             <span>カテゴリ</span>
             <div className="chips">
@@ -174,7 +251,14 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
               {Array.from({ length: last + 1 }, (_, i) => <option key={i} value={i}>{i + 1}番目</option>)}
             </select>
           </label>
-          {product && <button type="button" className="btn danger block" onClick={remove}>この商品を削除</button>}
+          {product && (
+            <>
+              <button type="button" className="btn danger block" disabled={usedIn.length > 0} onClick={remove}>この商品を削除</button>
+              {usedIn.length > 0 && (
+                <p className="note">「{usedIn.map((p) => p.name).join('」「')}」に入っているため削除できません。先にセットから外してください。</p>
+              )}
+            </>
+          )}
         </div>
       </form>
     </div>

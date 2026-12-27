@@ -123,11 +123,9 @@ export function Counter({ onAddProduct }: { onAddProduct: () => void }) {
   return (
     <div className="screen counter">
       <header className="totals">
-        <div className="totals-event">{eventLabel(event?.name ?? '')}</div>
-        <div className="totals-row">
-          <strong className="totals-amount">{yen(total.amount)}</strong>
-          <strong className="totals-qty">{total.qty.toLocaleString('ja-JP')}点</strong>
-        </div>
+        {/* 売上金額は周囲の人の目に入るため、この画面には出さない（売上画面で確認する） */}
+        <span className="totals-event">{eventLabel(event?.name ?? '')}</span>
+        <strong className="totals-qty">{total.qty.toLocaleString('ja-JP')}点</strong>
       </header>
       <div className="board" ref={scroller} onScroll={(e) => (savedScroll = e.currentTarget.scrollTop)}>
         {products.length === 0 ? (

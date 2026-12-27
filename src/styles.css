@@ -52,11 +52,9 @@ main { flex: 1; min-height: 0; position: relative; }
   display: flex; flex-direction: column;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-.totals { padding: 4px 12px 6px; }
-.totals-event { font-size: 12px; line-height: 1.3; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.totals-row { display: flex; justify-content: space-between; align-items: baseline; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.totals-amount { font-size: 32px; }
-.totals-qty { font-size: 24px; }
+.totals { padding: 4px 12px 6px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.totals-event { min-width: 0; font-size: 14px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.totals-qty { font-size: 26px; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .board {
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 4px;
   overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none;
@@ -66,17 +64,23 @@ main { flex: 1; min-height: 0; position: relative; }
 .tile { position: absolute; padding: 3px; border: 0; background: none; text-align: left; touch-action: pan-y; }
 .tile-face {
   container-type: size; display: flex; flex-direction: column; justify-content: space-between;
-  width: 100%; height: 100%; border-radius: 10px; padding: 8px 10px; overflow: hidden; position: relative;
+  width: 100%; height: 100%; border-radius: 10px; padding: 7px 9px; overflow: hidden; position: relative;
 }
 .tile[data-down] .tile-face { filter: brightness(0.78); }
 .tile-name {
-  font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; overflow: hidden;
-  font-size: 15px; font-size: clamp(13px, 13cqmin, 24px);
+  font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; overflow: hidden;
+  font-size: 19px; font-size: clamp(14px, 20cqmin, 36px);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex-shrink: 0;
 }
-.tile-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 6px; font-variant-numeric: tabular-nums; }
-.tile-price { font-weight: 600; font-size: 14px; font-size: clamp(12px, 12cqmin, 22px); }
-.tile-count { font-weight: 800; line-height: 1; margin-left: auto; font-size: 40px; font-size: clamp(26px, 42cqmin, 88px); }
+.tile-foot { display: flex; justify-content: space-between; align-items: baseline; column-gap: 6px; font-variant-numeric: tabular-nums; }
+.tile-price { min-width: 0; overflow: hidden; white-space: nowrap; font-weight: 600; font-size: 14px; font-size: clamp(12px, 12cqmin, 22px); }
+.tile-count { font-weight: 800; line-height: 1; margin-left: auto; font-size: 40px; font-size: clamp(24px, 40cqmin, 88px); }
+/* 幅の狭いボタンでは価格が切れて別の金額に見えないよう、価格と販売数を2段にする */
+@container (max-width: 115px) {
+  .tile-foot { flex-direction: column; align-items: stretch; }
+  .tile-price { font-size: 12px; line-height: 1.1; }
+  .tile-count { font-size: clamp(22px, 32cqmin, 88px); }
+}
 .undo {
   margin: 6px 7px; min-height: 52px; border: 2px solid var(--ink); border-radius: 10px; background: var(--bg);
   display: flex; align-items: center; gap: 12px; padding: 0 14px;

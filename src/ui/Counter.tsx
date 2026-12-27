@@ -17,11 +17,13 @@ export const rectStyle = (r: Rect, cell: number): CSSProperties => ({
 export function TileFace({ product, count, remaining }: { product: Product; count: number; remaining: number | null }) {
   const low = remaining !== null && remaining <= LOW_STOCK;
   return (
-    <span className={`tile-face${low ? ' low' : ''}`} style={{ background: product.color, color: textOn(product.color) }}>
+    <span className={`tile-face${remaining === null ? '' : ' has-stock'}`} style={{ background: product.color, color: textOn(product.color) }}>
       <span className="tile-name">{product.name}</span>
       <span className="tile-foot">
         <span className="tile-price">{yen(product.price)}</span>
-        {low && <span className={`stock-badge${remaining === 0 ? ' out' : ''}`}>残り{remaining}</span>}
+        {remaining !== null && (
+          <span className={`stock-badge${remaining === 0 ? ' low out' : low ? ' low' : ''}`}>残り{remaining}</span>
+        )}
         <span className="tile-count">{count}</span>
       </span>
     </span>

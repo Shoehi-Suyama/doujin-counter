@@ -206,7 +206,7 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
                   {sellable === null ? '中身の商品に在庫数を入力すると、販売可能数を計算します。' : <>今の在庫で <b>あと{sellable}セット</b> 販売できます</>}
                 </p>
               )}
-              <small>セットを販売すると、中身の商品の在庫が減ります。残り{LOW_STOCK}セット以下になると販売ボタンに表示します。</small>
+              <small>セットを販売すると、中身の商品の在庫が減ります。残り数は販売ボタンに表示し、{LOW_STOCK}セット以下で赤く目立たせます。</small>
             </div>
           ) : (
           <label className="field">
@@ -216,7 +216,7 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
               <span>個</span>
             </div>
             {tried && stockBad && <em className="error">0〜9,999,999の整数で入力するか、空欄にしてください</em>}
-            <small>販売すると減り、取り消すと戻ります。残り{LOW_STOCK}個以下になると販売ボタンに表示します。</small>
+            <small>販売すると減り、取り消すと戻ります。残り数は販売ボタンに表示し、{LOW_STOCK}個以下で赤く目立たせます。</small>
           </label>
           )}
           <div className="field">

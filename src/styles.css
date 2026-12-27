@@ -81,19 +81,20 @@ main { flex: 1; min-height: 0; position: relative; }
 .stock-badge {
   grid-area: badge; justify-self: start; white-space: nowrap; font-weight: 800; line-height: 1.25;
   font-size: 14px; font-size: clamp(11px, 14cqmin, 24px);
-  padding: 0 5px; border-radius: 5px; border: 1.5px solid var(--danger); background: #fff; color: var(--danger);
 }
-.stock-badge.out { background: var(--danger); color: #fff; border-color: #fff; }
+.stock-badge.low { padding: 0 5px; border-radius: 5px; border: 1.5px solid var(--danger); background: #fff; color: var(--danger); }
+.stock-badge.low.out { background: var(--danger); color: #fff; border-color: #fff; }
 /* 幅の狭いボタンでは価格が切れて別の金額に見えないよう、価格と販売数を2段にする */
 @container (max-width: 115px) {
   .tile-foot { grid-template: 'price price' auto 'badge count' auto / auto minmax(0, 1fr); }
   .tile-price { font-size: 12px; line-height: 1.1; }
   .tile-count { font-size: clamp(22px, 32cqmin, 88px); }
+  .stock-badge { font-size: 12px; }
 }
-/* 最小サイズでは注意を1段使って出し、その分だけ商品名を1行にする */
+/* 最小サイズでは残り数を1段使って出し、その分だけ商品名を1行にする */
 @container (max-width: 80px) {
   .tile-foot { grid-template: 'badge' auto 'price' auto 'count' auto / minmax(0, 1fr); }
-  .low .tile-name { -webkit-line-clamp: 1; }
+  .has-stock .tile-name { -webkit-line-clamp: 1; }
   .stock-badge { line-height: 1.1; }
 }
 .undo {

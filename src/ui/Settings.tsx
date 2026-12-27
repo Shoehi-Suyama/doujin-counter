@@ -107,7 +107,7 @@ export function Settings() {
         onClick={async () => {
           if (await ask({
             title: '販売記録をリセットしますか？',
-            body: `「${eventLabel(event.name)}」の${total.qty}点・${yen(total.amount)}と、その履歴を消します。元に戻せません。`,
+            body: `「${eventLabel(event.name)}」の${total.qty}点・${yen(total.amount)}と、その履歴を消します。元に戻せません。在庫数を設定した商品は、消した販売数の分だけ在庫が戻ります。`,
             ok: 'リセットする',
             danger: true,
           })) {

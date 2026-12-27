@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { COLORS, nextColor, textOn } from '../core/colors';
 import { parsePrice, yen } from '../core/format';
+import { LOW_STOCK, remainingOf, soldByProduct } from '../core/stats';
 import type { Product } from '../core/types';
 import { store, useStore, useUi } from './app';
 
@@ -11,6 +12,7 @@ export function Products({ adding, onAddingDone, onEditLayout }: {
 }) {
   const s = useStore();
   const [form, setForm] = useState<Product | 'new' | null>(adding ? 'new' : null);
+  const sold = soldByProduct(s.sales);
   const close = () => {
     setForm(null);
     onAddingDone();
@@ -37,6 +39,7 @@ export function Products({ adding, onAddingDone, onEditLayout }: {
                   <span className="product-text">
                     <b>{p.name}</b>
                     <small>{yen(p.price)}{p.category && `・${p.category}`}</small>
+                    <StockText remaining={remainingOf(p, sold)} />
                   </span>
                   <span className="edit-word">編集</span>
                 </button>
@@ -59,6 +62,12 @@ export function Products({ adding, onAddingDone, onEditLayout }: {
   );
 }
 
+function StockText({ remaining }: { remaining: number | null }) {
+  if (remaining === null) return null;
+  if (remaining > LOW_STOCK) return <small>在庫 残り{remaining}</small>;
+  return <small className="stock-low">{remaining === 0 ? '在庫がありません' : `在庫 残り${remaining}（残りわずか）`}</small>;
+}
+
 function ProductForm({ product, onClose }: { product: Product | null; onClose: () => void }) {
   const s = useStore();
   const { ask, notify } = useUi();
@@ -68,16 +77,20 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
   const [category, setCategory] = useState(product?.category ?? '');
   const [color, setColor] = useState(product?.color ?? nextColor(s.products.map((p) => p.color)));
   const [position, setPosition] = useState(product ? s.products.findIndex((p) => p.id === product.id) : last);
+  const [stock0] = useState(() => String((product && remainingOf(product, soldByProduct(s.sales))) ?? ''));
+  const [stock, setStock] = useState(stock0);
   const [tried, setTried] = useState(false);
   const value = parsePrice(price);
   const nameError = tried && !name.trim() ? '商品名を入力してください' : '';
   const priceError = tried && value === null ? '0〜9,999,999の整数で入力してください' : '';
+  const stockValue = stock.trim() ? parsePrice(stock) : null;
+  const stockBad = stock.trim() !== '' && stockValue === null;
   const categories = [...new Set(['同人誌', 'グッズ', ...s.products.map((p) => p.category).filter(Boolean)])];
 
   const save = () => {
     setTried(true);
-    if (!name.trim() || value === null) return;
-    const input = { name: name.trim(), price: value, category: category.trim(), color, position };
+    if (!name.trim() || value === null || stockBad) return;
+    const input = { name: name.trim(), price: value, category: category.trim(), color, position, stock: stock === stock0 ? undefined : stockValue };
     if (product) store.updateProduct(product.id, input);
     else store.addProduct(input);
     notify(product ? '商品を更新しました' : `「${input.name}」を追加しました`);
@@ -119,6 +132,15 @@ function ProductForm({ product, onClose }: { product: Product | null; onClose: (
             </div>
             {priceError && <em className="error">{priceError}</em>}
             {product && <small>価格を変えても、これまでの売上は変わりません。</small>}
+          </label>
+          <label className="field">
+            <span>{product ? '現在の在庫数' : '在庫数'}（任意）</span>
+            <div className="with-unit">
+              <input value={stock} inputMode="numeric" onChange={(e) => setStock(e.target.value)} placeholder="空欄なら在庫を管理しません" />
+              <span>個</span>
+            </div>
+            {tried && stockBad && <em className="error">0〜9,999,999の整数で入力するか、空欄にしてください</em>}
+            <small>販売すると減り、取り消すと戻ります。残り{LOW_STOCK}個以下になると販売ボタンに表示します。</small>
           </label>
           <div className="field">
             <span>カテゴリ</span>

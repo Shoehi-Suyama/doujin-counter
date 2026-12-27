@@ -72,14 +72,29 @@ main { flex: 1; min-height: 0; position: relative; }
   font-size: 19px; font-size: clamp(14px, 20cqmin, 36px);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex-shrink: 0;
 }
-.tile-foot { display: flex; justify-content: space-between; align-items: baseline; column-gap: 6px; font-variant-numeric: tabular-nums; }
-.tile-price { min-width: 0; overflow: hidden; white-space: nowrap; font-weight: 600; font-size: 14px; font-size: clamp(12px, 12cqmin, 22px); }
-.tile-count { font-weight: 800; line-height: 1; margin-left: auto; font-size: 40px; font-size: clamp(24px, 40cqmin, 88px); }
+.tile-foot {
+  display: grid; grid-template: 'badge count' auto 'price count' auto / minmax(0, 1fr) auto;
+  align-items: end; column-gap: 6px; font-variant-numeric: tabular-nums;
+}
+.tile-price { grid-area: price; line-height: 1.25; min-width: 0; overflow: hidden; white-space: nowrap; font-weight: 600; font-size: 14px; font-size: clamp(12px, 12cqmin, 22px); }
+.tile-count { grid-area: count; text-align: right; font-weight: 800; line-height: 1; margin-left: auto; font-size: 40px; font-size: clamp(24px, 40cqmin, 88px); }
+.stock-badge {
+  grid-area: badge; justify-self: start; white-space: nowrap; font-weight: 800; line-height: 1.25;
+  font-size: 14px; font-size: clamp(11px, 14cqmin, 24px);
+  padding: 0 5px; border-radius: 5px; border: 1.5px solid var(--danger); background: #fff; color: var(--danger);
+}
+.stock-badge.out { background: var(--danger); color: #fff; border-color: #fff; }
 /* 幅の狭いボタンでは価格が切れて別の金額に見えないよう、価格と販売数を2段にする */
 @container (max-width: 115px) {
-  .tile-foot { flex-direction: column; align-items: stretch; }
+  .tile-foot { grid-template: 'price price' auto 'badge count' auto / auto minmax(0, 1fr); }
   .tile-price { font-size: 12px; line-height: 1.1; }
   .tile-count { font-size: clamp(22px, 32cqmin, 88px); }
+}
+/* 最小サイズでは注意を1段使って出し、その分だけ商品名を1行にする */
+@container (max-width: 80px) {
+  .tile-foot { grid-template: 'badge' auto 'price' auto 'count' auto / minmax(0, 1fr); }
+  .low .tile-name { -webkit-line-clamp: 1; }
+  .stock-badge { line-height: 1.1; }
 }
 .undo {
   margin: 6px 7px; min-height: 52px; border: 2px solid var(--ink); border-radius: 10px; background: var(--bg);
@@ -174,6 +189,7 @@ td { border-bottom: 1px solid var(--line); }
 .swatch { width: 40px; height: 40px; border-radius: 8px; flex-shrink: 0; }
 .product-text { flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 .product-text small { display: block; color: var(--sub); font-size: 14px; }
+.product-text .stock-low { color: var(--danger); font-weight: 700; }
 .edit-word { color: var(--accent); font-weight: 600; }
 .hidden-product .swatch, .hidden-product .product-text { opacity: 0.45; }
 .product-tools { display: flex; align-items: center; gap: 8px; }

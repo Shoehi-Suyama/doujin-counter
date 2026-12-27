@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
-import { activeSales, countByProduct, totals } from '../core/stats';
+import { activeSales, countByProduct, LOW_STOCK, remainingOf, soldByProduct, totals } from '../core/stats';
 import { bottomOf, COLS, type Layouts } from '../core/layout';
 import { textOn } from '../core/colors';
 import { eventLabel, yen } from '../core/format';
@@ -14,12 +14,14 @@ export const rectStyle = (r: Rect, cell: number): CSSProperties => ({
   height: r.h * cell,
 });
 
-export function TileFace({ product, count }: { product: Product; count: number }) {
+export function TileFace({ product, count, remaining }: { product: Product; count: number; remaining: number | null }) {
+  const low = remaining !== null && remaining <= LOW_STOCK;
   return (
-    <span className="tile-face" style={{ background: product.color, color: textOn(product.color) }}>
+    <span className={`tile-face${low ? ' low' : ''}`} style={{ background: product.color, color: textOn(product.color) }}>
       <span className="tile-name">{product.name}</span>
       <span className="tile-foot">
         <span className="tile-price">{yen(product.price)}</span>
+        {low && <span className={`stock-badge${remaining === 0 ? ' out' : ''}`}>残り{remaining}</span>}
         <span className="tile-count">{count}</span>
       </span>
     </span>
@@ -42,11 +44,12 @@ export function useCell(ref: RefObject<HTMLElement>) {
 
 let savedScroll = 0;
 
-function SellButton({ product, rect, cell, count, scroller }: {
+function SellButton({ product, rect, cell, count, remaining, scroller }: {
   product: Product;
   rect: Rect;
   cell: number;
   count: number;
+  remaining: number | null;
   scroller: RefObject<HTMLElement>;
 }) {
   // 両手で同じボタンを素早く叩いても落とさないよう、指ごとに追跡する（値は押した時のスクロール位置）
@@ -78,7 +81,7 @@ function SellButton({ product, rect, cell, count, scroller }: {
       type="button"
       className="tile"
       style={rectStyle(rect, cell)}
-      aria-label={`${product.name} ${yen(product.price)} 販売数${count}`}
+      aria-label={`${product.name} ${yen(product.price)} 販売数${count}${remaining === null ? '' : ` 残り${remaining}`}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         down.current.set(e.pointerId, scroller.current?.scrollTop ?? 0);
@@ -92,7 +95,7 @@ function SellButton({ product, rect, cell, count, scroller }: {
         if (e.timeStamp - lastPointer.current > 700) sell(e.currentTarget);
       }}
     >
-      <TileFace product={product} count={count} />
+      <TileFace product={product} count={count} remaining={remaining} />
     </button>
   );
 }
@@ -102,7 +105,8 @@ export function EditScreen({ onEnd }: { onEnd: () => void }) {
   const products = s.products.filter((p) => p.visible && p.layout);
   const layouts: Layouts = Object.fromEntries(products.map((p) => [p.id, p.layout!]));
   const counts = countByProduct(activeSales(s.sales, s.currentEventId));
-  return <LayoutEditor products={products} layouts={layouts} counts={counts} onEnd={onEnd} />;
+  const sold = soldByProduct(s.sales);
+  return <LayoutEditor products={products} layouts={layouts} counts={counts} sold={sold} onEnd={onEnd} />;
 }
 
 export function Counter({ onAddProduct }: { onAddProduct: () => void }) {
@@ -111,6 +115,7 @@ export function Counter({ onAddProduct }: { onAddProduct: () => void }) {
   const cell = useCell(scroller);
   const active = useMemo(() => activeSales(s.sales, s.currentEventId), [s.sales, s.currentEventId]);
   const counts = useMemo(() => countByProduct(active), [active]);
+  const sold = useMemo(() => soldByProduct(s.sales), [s.sales]);
   const total = useMemo(() => totals(active), [active]);
   const products = useMemo(() => s.products.filter((p) => p.visible && p.layout), [s.products]);
   const last = active[active.length - 1];
@@ -139,7 +144,7 @@ export function Counter({ onAddProduct }: { onAddProduct: () => void }) {
           <div className="canvas" style={{ height: bottomOf(products.map((p) => p.layout!)) * cell }}>
             {cell > 0 &&
               products.map((p) => (
-                <SellButton key={p.id} product={p} rect={p.layout!} cell={cell} count={counts[p.id] ?? 0} scroller={scroller} />
+                <SellButton key={p.id} product={p} rect={p.layout!} cell={cell} count={counts[p.id] ?? 0} remaining={remainingOf(p, sold)} scroller={scroller} />
               ))}
           </div>
         )}

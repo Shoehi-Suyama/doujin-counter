@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { activeSales, countByProduct, totals } from '../core/stats';
+import { activeSales, countByProduct, remainingOf, soldByProduct, totals } from '../core/stats';
 import { parseBackup } from '../core/backup';
 import { overlaps } from '../core/layout';
 import { closeDb } from './db';
@@ -163,4 +163,34 @@ it('バックアップから全データを復元できる', async () => {
   s = await restart(s);
   expect(s.get()).toMatchObject(before);
   expect(s.get().products).toHaveLength(1);
+});
+
+it('在庫は販売で減り、取り消し・リセットで戻り、編集とイベント切り替えの後も正しい', async () => {
+  let s = await start();
+  s.addProduct({ ...input('A', 500), stock: 12 });
+  s.addProduct(input('管理なし', 100));
+  const id = idOf(s, 'A');
+  const left = (name = 'A') =>
+    remainingOf(s.get().products.find((p) => p.name === name)!, soldByProduct(s.get().sales));
+  expect(left('管理なし')).toBeNull();
+  s.sell(id);
+  s.sell(id);
+  expect(left()).toBe(10);
+  s.undo();
+  expect(left()).toBe(11);
+  s.updateProduct(id, { ...input('A', 600), stock: 3 });
+  expect(left()).toBe(3);
+  s.updateProduct(id, input('A', 700));
+  expect(left()).toBe(3);
+  s.createEvent('次', '2027-08-14');
+  expect(left()).toBe(3);
+  for (let i = 0; i < 5; i++) s.sell(id);
+  expect(left()).toBe(0);
+  expect(sum(s).qty).toBe(5);
+  s = await restart(s);
+  expect(left()).toBe(0);
+  s.resetSales();
+  expect(left()).toBe(3);
+  s.updateProduct(id, { ...input('A', 700), stock: null });
+  expect(left()).toBeNull();
 });

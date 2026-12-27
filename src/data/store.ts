@@ -1,6 +1,7 @@
 import type { AppData, Product, Sale, SaleEvent } from '../core/types';
 import { createBackup } from '../core/backup';
 import { isoDate } from '../core/format';
+import { soldByProduct } from '../core/stats';
 import { findFree, initialLayouts, overlaps, type Layouts } from '../core/layout';
 import { readAll, writeOps, type Op } from './db';
 import { Persister, type SaveStatus } from './persister';
@@ -10,7 +11,11 @@ export interface State extends AppData {
   save: SaveStatus;
 }
 
-export type ProductInput = Pick<Product, 'name' | 'price' | 'category' | 'color'> & { position: number };
+export type ProductInput = Pick<Product, 'name' | 'price' | 'category' | 'color'> & {
+  position: number;
+  /** 現在の残り在庫。null は在庫管理なし、省略すると変更しない */
+  stock?: number | null;
+};
 
 const uid = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -78,6 +83,8 @@ export function createStore() {
       try {
         await persister.recover();
         const d = await readAll();
+        // 在庫機能の追加前に保存された商品を補う
+        d.products = d.products.map((p) => ({ ...p, stockTotal: p.stockTotal ?? null }));
         d.products.sort((a, b) => a.order - b.order);
         d.sales.sort((a, b) => a.seq - b.seq);
         d.events.sort((a, b) => a.createdAt - b.createdAt);
@@ -130,23 +137,26 @@ export function createStore() {
     },
 
     // ---- 商品 ----
-    addProduct({ position, ...input }: ProductInput) {
+    addProduct({ position, stock = null, ...input }: ProductInput) {
       const p: Product = {
         ...input,
         id: uid(),
         order: -1,
         visible: true,
+        stockTotal: stock,
         layout: findFree(layoutsOf(state.products)),
       };
       const next = [...state.products];
       next.splice(position, 0, p);
       setProducts(next);
     },
-    updateProduct(id: string, { position, ...input }: ProductInput) {
+    updateProduct(id: string, { position, stock, ...input }: ProductInput) {
       const old = state.products.find((p) => p.id === id);
       if (!old) return;
       const next = state.products.filter((p) => p.id !== id);
-      next.splice(position, 0, { ...old, ...input });
+      const stockTotal =
+        stock === undefined ? old.stockTotal : stock === null ? null : stock + (soldByProduct(state.sales)[id] ?? 0);
+      next.splice(position, 0, { ...old, ...input, stockTotal });
       setProducts(next);
     },
     deleteProduct(id: string) {

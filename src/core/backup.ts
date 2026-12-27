@@ -86,6 +86,8 @@ export function parseBackup(text: string): { data: AppData; exportedAt: number }
       color,
       order: int(o.order, '表示順'),
       visible: o.visible as boolean,
+      // 在庫機能の追加前に作られたバックアップには項目がない
+      stockTotal: o.stockTotal == null ? null : int(o.stockTotal, '在庫数'),
       layout: rect(o.layout),
     };
   });

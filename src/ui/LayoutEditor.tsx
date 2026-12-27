@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { bottomOf, moveTile, resizeTile, type Corner, type Layouts } from '../core/layout';
+import { remainingOf } from '../core/stats';
 import type { Product } from '../core/types';
 import { store, useUi } from './app';
 import { rectStyle, TileFace, useCell } from './Counter';
@@ -17,10 +18,11 @@ interface Drag {
 
 const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se'];
 
-export function LayoutEditor({ products, layouts, counts, onEnd }: {
+export function LayoutEditor({ products, layouts, counts, sold, onEnd }: {
   products: Product[];
   layouts: Layouts;
   counts: Record<string, number>;
+  sold: Record<string, number>;
   onEnd: () => void;
 }) {
   const { ask } = useUi();
@@ -139,7 +141,7 @@ export function LayoutEditor({ products, layouts, counts, onEnd }: {
                   data-name={p.name}
                   {...handlers(p.id, null)}
                 >
-                  <TileFace product={p} count={counts[p.id] ?? 0} />
+                  <TileFace product={p} count={counts[p.id] ?? 0} remaining={remainingOf(p, sold)} />
                   {selected === p.id &&
                     CORNERS.map((c) => <span key={c} className={`handle ${c}`} {...handlers(p.id, c)} />)}
                 </div>

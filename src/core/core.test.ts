@@ -48,7 +48,7 @@ describe('配置', () => {
 });
 
 const product = (id: string, price: number, order: number): Product => ({
-  id, name: id, price, category: '', color: '#c82d19', order, visible: true, layout: { x: 0, y: order * 4, w: 6, h: 4 },
+  id, name: id, price, category: '', color: '#c82d19', order, visible: true, stockTotal: order === 0 ? 30 : null, layout: { x: 0, y: order * 4, w: 6, h: 4 },
 });
 const sale = (seq: number, productId: string, price: number, canceledAt: number | null = null): Sale => ({
   id: `s${seq}`, seq, eventId: 'e', productId, name: productId, price, qty: 1, at: 1000 * seq, canceledAt,
@@ -124,6 +124,11 @@ describe('バックアップ', () => {
       edit((o) => (o.data.events = [])),
     ];
     for (const b of bad) expect(() => parseBackup(b)).toThrow(BackupError);
+  });
+  it('在庫機能の追加前のバックアップも読み込める', () => {
+    const o = JSON.parse(createBackup(data(), 1));
+    for (const p of o.data.products) delete p.stockTotal;
+    expect(parseBackup(JSON.stringify(o)).data.products.every((p) => p.stockTotal === null)).toBe(true);
   });
   it('重なった配置は読み込み時に直す', () => {
     const d = data();

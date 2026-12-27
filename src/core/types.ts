@@ -15,6 +15,11 @@ export interface Product {
   color: string;
   order: number;
   visible: boolean;
+  /**
+   * 仕入れた総数。残り在庫は「総数 − これまでの有効な販売数」で求めるので、
+   * 販売・取り消し・リセットのたびに在庫を書き換える必要がなく、ずれない。null は在庫管理なし
+   */
+  stockTotal: number | null;
   /** 非表示のまま初期配置に戻した商品などは null。表示時に空き場所へ置く */
   layout: Rect | null;
 }

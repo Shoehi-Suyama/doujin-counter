@@ -34,6 +34,15 @@ export function countByProduct(active: Sale[]): Record<string, number> {
   return out;
 }
 
+export const LOW_STOCK = 10;
+
+/** 全イベントを通した商品ごとの有効な販売数 */
+export const soldByProduct = (sales: Sale[]) => countByProduct(sales.filter((s) => s.canceledAt === null));
+
+/** 残り在庫。在庫管理なしなら null。登録数より多く売れた場合も 0 とする */
+export const remainingOf = (p: Product, sold: Record<string, number>): number | null =>
+  p.stockTotal === null ? null : Math.max(0, p.stockTotal - (sold[p.id] ?? 0));
+
 /**
  * 商品別集計。途中で価格を変えた商品は価格ごとに行を分けるので、常に 価格×数量＝売上 になる。
  * includeUnsold なら、表示中でまだ売れていない商品も 0 個として並べる。
